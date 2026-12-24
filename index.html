@@ -50,8 +50,7 @@ nav b{display:block;font-size:20px;font-weight:400}
 #toast{position:fixed;left:16px;right:16px;top:16px;background:#ffc857;color:#2b2000;border-radius:14px;padding:14px;text-align:center;font-weight:700}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
 .cal button{padding:0;min-height:44px;background:transparent;border-color:transparent}
-.cal .lift{background:#5dd39e;color:#10251b;font-weight:700}
-.cal .cardio{background:#6bb7ff;color:#0c2238;font-weight:700}
+.cal .has{background:#ff9f43;color:#2b1700;font-weight:700}
 .cal .sel{border:3px solid #fff}
 svg{width:100%;height:auto;display:block}
 </style>
@@ -155,6 +154,7 @@ let tab = 'log', logSub = 'lift', histSub = 'cal';
 let group = db.groups[0].id, exId = '', open = false, edit = '';
 let day = today(), autoDay = day, w = 20, r = 12, metric = 'top';
 let cal = day.slice(0,7), calDay = day;
+let pickOpen = false, pickMonth = day.slice(0,7);
 
 /* ---------- 휴식 타이머, 알림 ---------- */
 let restEnd = 0, restTick, lock = null, toastTimer;
@@ -257,11 +257,36 @@ function weekDays() {
   d.setDate(d.getDate() - (d.getDay() + 6) % 7);
   return Array.from({length:7}, (_,i) => { const x = new Date(d); x.setDate(d.getDate() + i); return iso(x); });
 }
+const workoutDays = () => new Set([...db.logs, ...db.cardio].map(x => x.d));
+function shiftMonth(month, n) {
+  const [y,m] = month.split('-').map(Number);
+  return iso(new Date(y, m - 1 + Number(n), 1)).slice(0,7);
+}
 function moveEx(id, dir) {
   const e = exOf(id), list = exIn(e.g), other = list[list.indexOf(e) + dir];
   if (!other) return false;
   const i = db.ex.indexOf(e), j = db.ex.indexOf(other);
   db.ex[i] = other; db.ex[j] = e; save();
+}
+
+/* ---------- 공통 화면 조각 ---------- */
+function monthGrid(month, selected, dayAction, monthAction) {
+  const has = workoutDays(), [y,m] = month.split('-').map(Number);
+  const first = (new Date(y, m - 1, 1).getDay() + 6) % 7, n = new Date(y, m, 0).getDate();
+  let g = ['월','화','수','목','금','토','일'].map(x => `<div class="dim">${x}</div>`).join('') + '<div></div>'.repeat(first);
+  for (let i = 1; i <= n; i++) {
+    const d = `${month}-${pad(i)}`;
+    g += `<button data-a="${dayAction}" data-v="${d}" class="${has.has(d) ? 'has' : ''} ${d === selected ? 'sel' : ''}">${i}</button>`;
+  }
+  return `<div class="row between"><button data-a="${monthAction}" data-v="-1" aria-label="이전 달">◀</button>
+    <b>${y}년 ${m}월</b><button data-a="${monthAction}" data-v="1" aria-label="다음 달">▶</button></div>
+    <div class="cal">${g}</div>`;
+}
+function dayPicker() {
+  return `<button class="item" data-a="daytoggle"><span>📅 ${day}${day === today() ? ' (오늘)' : ''}</span><span>${pickOpen ? '▲' : '▼'}</span></button>`
+    + (pickOpen ? `<div class="card">${monthGrid(pickMonth, day, 'dayset', 'daymonth')}
+      <div class="row between"><span class="dim">주황: 운동한 날</span>
+      <button class="small" data-a="dayset" data-v="${today()}">오늘로</button></div></div>` : '');
 }
 function chart(pts, unit, goal) {
   if (!pts.length) return '<p class="dim">아직 기록이 없습니다.</p>';
@@ -300,7 +325,7 @@ function viewLog() {
 }
 function viewList() {
   const list = exIn(group), done = list.filter(e => setsOn(e.id, day).length).length;
-  return `<label>날짜<input type="date" id="day" value="${day}"></label>
+  return `${dayPicker()}
     <div class="row wrap">${groupChips()}</div>
     ${list.length ? `<p class="dim">${done} / ${list.length}종목 완료 · 종목을 누르면 기록할 수 있습니다</p>` : '<p class="dim">종목이 없습니다. 루틴 메뉴에서 추가해 주세요.</p>'}
     ${list.map(e => {
@@ -357,24 +382,14 @@ function viewHist() {
     + {cal:viewCal, chart:viewChart, body:viewBody}[histSub]();
 }
 function viewCal() {
-  const lift = new Set(db.logs.map(l => l.d)), car = new Set(db.cardio.map(c => c.d));
-  const count = weekDays().filter(d => lift.has(d) || car.has(d)).length;
-  const [y,m] = cal.split('-').map(Number);
-  const first = (new Date(y, m - 1, 1).getDay() + 6) % 7, n = new Date(y, m, 0).getDate();
-  let g = ['월','화','수','목','금','토','일'].map(x => `<div class="dim">${x}</div>`).join('') + '<div></div>'.repeat(first);
-  for (let i = 1; i <= n; i++) {
-    const d = `${cal}-${pad(i)}`;
-    g += `<button data-a="calday" data-v="${d}" class="${lift.has(d) ? 'lift' : car.has(d) ? 'cardio' : ''} ${d === calDay ? 'sel' : ''}">${i}</button>`;
-  }
+  const has = workoutDays(), count = weekDays().filter(d => has.has(d)).length;
   const ids = [...new Set(db.logs.filter(l => l.d === calDay).map(l => l.e))];
   const detail = ids.map(id => {
     const e = exOf(id) || {name:'삭제된 종목', u:'회'};
     return `<p><b>${esc(e.name)}</b><br>${summary(setsOn(id, calDay), e.u)}</p>`;
   }).join('') + db.cardio.filter(c => c.d === calDay).map(c => `<p>${cardioText(c)}</p>`).join('');
   return `<p class="big">이번 주 ${count} / ${WEEK_GOAL}회${count >= WEEK_GOAL ? ' 달성! 🎉' : ''}</p>
-    <div class="card"><div class="row between"><button data-a="month" data-v="-1" aria-label="이전 달">◀</button>
-    <b>${y}년 ${m}월</b><button data-a="month" data-v="1" aria-label="다음 달">▶</button></div>
-    <div class="cal">${g}</div><p class="dim">초록: 근력운동한 날 · 파랑: 유산소만 한 날</p></div>
+    <div class="card">${monthGrid(cal, calDay, 'calday', 'month')}<p class="dim">주황: 운동한 날</p></div>
     <div class="card"><h3>${calDay}</h3>${detail || '<p class="dim">기록이 없습니다.</p>'}</div>`;
 }
 function viewChart() {
@@ -466,7 +481,7 @@ function render() {
 
 /* ---------- 버튼 동작 (false를 돌려주면 화면을 다시 그리지 않음) ---------- */
 const actions = {
-  tab: v => { tab = v; open = false; edit = ''; window.scrollTo(0,0); },
+  tab: v => { tab = v; open = false; edit = ''; pickOpen = false; window.scrollTo(0,0); },
   logsub: v => { logSub = v; },
   histsub: v => { histSub = v; },
   group: v => { group = v; edit = ''; },
@@ -477,11 +492,11 @@ const actions = {
   },
   back: () => { history.back(); return false; },
   metric: v => { metric = v; },
+  daytoggle: () => { pickOpen = !pickOpen; pickMonth = day.slice(0,7); },
+  dayset: v => { day = v; pickOpen = false; },
+  daymonth: v => { pickMonth = shiftMonth(pickMonth, v); },
   calday: v => { calDay = v; },
-  month: v => {
-    const [y,m] = cal.split('-').map(Number);
-    cal = iso(new Date(y, m - 1 + Number(v), 1)).slice(0,7);
-  },
+  month: v => { cal = shiftMonth(cal, v); },
   restadd: () => { if (restEnd) { restEnd += 30000; drawRest(); } else startRest(30); return false; },
   reststop: () => { stopRest(); return false; },
   apply: () => {
@@ -599,7 +614,6 @@ document.addEventListener('input', ev => {
 });
 document.addEventListener('change', async ev => {
   const t = ev.target;
-  if (t.id === 'day') { day = t.value || today(); render(); }
   if (t.id === 'cex') { pick(t.value); render(); }
   if (t.id === 'rest') { db.rest = Number(t.value); save(); }
   if (t.id === 'file' && t.files[0]) {
@@ -617,7 +631,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   if (restEnd) awake(true);
   if (day === autoDay && today() !== autoDay) {
-    day = autoDay = today(); cal = day.slice(0,7); calDay = day;
+    day = autoDay = today(); cal = day.slice(0,7); calDay = day; pickOpen = false;
     if (exId) pick(exId);
     render();
   }
