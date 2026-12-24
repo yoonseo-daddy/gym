@@ -8,12 +8,15 @@
 <link rel="manifest" href="manifest.json">
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#14171c;color:#eef1f5;font:16px/1.5 system-ui,sans-serif;padding:16px 16px 90px}
+[hidden]{display:none!important}
+body{margin:0;background:#14171c;color:#eef1f5;font:16px/1.5 system-ui,sans-serif;padding:16px 16px 160px}
 main{max-width:520px;margin:auto}
 h2{font-size:20px;margin:4px 0 12px}
 h3{font-size:16px;margin:20px 0 8px}
+.card h3:first-child{margin-top:0}
 .card{background:#20252d;border-radius:14px;padding:14px;margin:12px 0}
 .last{border-left:4px solid #5dd39e}
+.tip{border-left:4px solid #ffc857}
 .big{font-size:19px;font-weight:700}
 .dim{color:#a3adba;font-size:14px}
 .row{display:flex;gap:8px;align-items:center;margin:8px 0}
@@ -21,18 +24,35 @@ h3{font-size:16px;margin:20px 0 8px}
 .between{justify-content:space-between}
 button,input,select{font:inherit;color:inherit;background:#2d343f;border:1px solid #414b59;border-radius:10px;min-height:48px;padding:8px 12px}
 input,select{width:100%;min-width:0}
+label{display:block;flex:1;min-width:0;font-size:14px;color:#a3adba}
+label input,label select{color:#eef1f5;font-size:16px}
 .num{text-align:center;font-size:22px;font-weight:700;padding:4px}
 .step button{flex:0 0 54px;padding:4px}
 .on{background:#5dd39e;color:#10251b;border-color:#5dd39e;font-weight:700}
 .main{width:100%;background:#5dd39e;color:#10251b;border:0;font-weight:700;font-size:18px;min-height:56px}
 .del{color:#ff9d9d;min-height:40px}
-nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#1a1e25;border-top:1px solid #353d49;padding:6px;gap:6px}
-nav button{flex:1;border:0}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#1a1e25;border-top:1px solid #353d49;padding:6px;gap:4px}
+nav button{flex:1;border:0;padding:0;font-size:14px;min-width:0}
+#timer{position:fixed;left:8px;right:8px;bottom:68px;display:flex;gap:8px;align-items:center;background:#33506b;border-radius:14px;padding:8px 12px}
+#timer.done{background:#a34a2f}
+#timer span{flex:1;font-size:20px;font-weight:700}
+#toast{position:fixed;left:16px;right:16px;top:16px;background:#ffc857;color:#2b2000;border-radius:14px;padding:14px;text-align:center;font-weight:700}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.cal button{padding:0;min-height:44px;background:transparent;border-color:transparent}
+.cal .lift{background:#5dd39e;color:#10251b;font-weight:700}
+.cal .cardio{background:#6bb7ff;color:#0c2238;font-weight:700}
+.cal .sel{border:3px solid #fff}
 svg{width:100%;height:auto;display:block}
 </style>
 </head>
 <body>
 <main id="app"></main>
+<div id="toast" role="status" hidden></div>
+<div id="timer" hidden>
+  <span id="timeText"></span>
+  <button data-a="restadd">+30초</button>
+  <button data-a="reststop">닫기</button>
+</div>
 <nav id="nav"></nav>
 <script>
 const KEY = 'gymlog-v1';
@@ -43,34 +63,42 @@ const SEED = [
   ['레그컬','B'],['데드버그','B']
 ];
 const GROUPS = ['A','B','기타'];
+const CARDIO = ['경사 걷기','실내자전거','일립티컬','러닝','기타'];
+const WEEK_GOAL = 3, REPS = 12, SETS = 3;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c =>
   ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 const round = n => Math.round(n * 100) / 100;
+const pad = n => String(n).padStart(2,'0');
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const today = () => iso(new Date());
+const fail = msg => { alert(msg); return false; };
 
-function today() {
-  const d = new Date();
-  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-  return d.toISOString().slice(0,10);
-}
+/* ---------- 데이터 ---------- */
 function fresh() {
   return {
     ex: SEED.map((s,i) => ({id:'s'+i, name:s[0], g:s[1], u:s[2] || '회'})),
-    logs: [], body: []
+    logs: [], body: [], cardio: [], notes: {}, goal: 0, rest: 90
   };
 }
 function clean(o) {
   if (!o || !Array.isArray(o.ex) || !Array.isArray(o.logs) || !Array.isArray(o.body))
     throw new Error('형식 오류');
   const okDate = d => /^\d{4}-\d{2}-\d{2}$/.test(d);
+  const plus = n => Math.max(0, Number(n) || 0);
+  const notes = {};
+  Object.entries(o.notes || {}).forEach(([k,v]) => { notes[k] = String(v); });
   return {
     ex: o.ex.map(e => ({id:String(e.id), name:String(e.name),
       g:GROUPS.includes(e.g) ? e.g : '기타', u:e.u === '초' ? '초' : '회'})),
     logs: o.logs.filter(l => okDate(l.d) && isFinite(l.w) && isFinite(l.r))
       .map(l => ({id:String(l.id), d:l.d, e:String(l.e), w:Number(l.w), r:Number(l.r)})),
     body: o.body.filter(b => okDate(b.d) && isFinite(b.kg))
-      .map(b => ({d:b.d, kg:Number(b.kg)}))
+      .map(b => ({d:b.d, kg:Number(b.kg)})),
+    cardio: (Array.isArray(o.cardio) ? o.cardio : []).filter(c => okDate(c.d))
+      .map(c => ({id:String(c.id), d:c.d, t:String(c.t), min:plus(c.min), inc:plus(c.inc), spd:plus(c.spd)})),
+    notes, goal: plus(o.goal), rest: o.rest === undefined ? 90 : plus(o.rest)
   };
 }
 function load() {
@@ -83,7 +111,6 @@ function load() {
     return fresh();
   }
 }
-  
 let cloudTimer;
 function save() {
   try {
@@ -107,24 +134,61 @@ async function cloud(manual) {
     if (manual === true) alert('백업에 실패했습니다. URL, 토큰, 인터넷 연결을 확인해 주세요.');
   }
 }
-window.addEventListener('online', () => cloud());
-setTimeout(cloud, 1500);
 
 let db = load();
 let tab = 'log', group = 'A', exId = '', day = today(), autoDay = day;
 let w = 20, r = 12, metric = 'top';
+let cal = day.slice(0,7), calDay = day;
 
+/* ---------- 휴식 타이머, 알림 ---------- */
+let restEnd = 0, restTick, lock = null, toastTimer;
+async function awake(on) {
+  try {
+    if (on && !lock && 'wakeLock' in navigator) {
+      const l = await navigator.wakeLock.request('screen');
+      lock = l;
+      l.addEventListener('release', () => { if (lock === l) lock = null; });
+      if (!restEnd) awake(false);
+    } else if (!on && lock) {
+      const l = lock; lock = null; await l.release();
+    }
+  } catch (e) {}
+}
+function startRest(sec) {
+  if (!sec) return;
+  restEnd = Date.now() + sec * 1000;
+  clearInterval(restTick);
+  restTick = setInterval(drawRest, 250);
+  awake(true); drawRest();
+}
+function stopRest() {
+  restEnd = 0; clearInterval(restTick); awake(false); $('timer').hidden = true;
+}
+function drawRest() {
+  const left = Math.ceil((restEnd - Date.now()) / 1000), done = left <= 0;
+  $('timer').hidden = false;
+  $('timer').className = done ? 'done' : '';
+  $('timeText').textContent = done ? '휴식 끝! 다음 세트' : `휴식 ${Math.floor(left / 60)}:${pad(left % 60)}`;
+  if (done) {
+    restEnd = 0; clearInterval(restTick); awake(false);
+    if (navigator.vibrate) navigator.vibrate([400,150,400]);
+  }
+}
+function toast(msg) {
+  $('toast').textContent = msg; $('toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $('toast').hidden = true; }, 4000);
+}
+
+/* ---------- 계산 ---------- */
 const exOf = id => db.ex.find(e => e.id === id);
 const setsOn = (id, d) => db.logs.filter(l => l.e === id && l.d === d);
-
 function sessions(id) {
   const m = {};
   db.logs.filter(l => l.e === id).forEach(l => (m[l.d] = m[l.d] || []).push(l));
   return Object.keys(m).sort().map(d => ({d, sets:m[d]}));
 }
-function lastBefore(id) {
-  return sessions(id).filter(s => s.d < day).pop();
-}
+const lastBefore = id => sessions(id).filter(s => s.d < day).pop();
 function summary(sets, u) {
   const g = [];
   sets.forEach(s => {
@@ -142,11 +206,44 @@ function pick(id) {
   w = s ? s.w : (e && (e.u === '초' || e.name === '데드버그')) ? 0 : 20;
   r = s ? s.r : e && e.u === '초' ? 30 : 12;
 }
-function chart(pts, unit) {
+function advice(e) {
+  const prev = lastBefore(e.id);
+  if (!prev) return null;
+  if ((Date.parse(day) - Date.parse(prev.d)) / 864e5 > 14)
+    return {t:'2주 넘게 쉬었습니다. 지난번보다 가볍게 시작하세요.'};
+  const full = prev.sets.length >= SETS;
+  if (e.u === '초') {
+    const low = Math.min(...prev.sets.map(s => s.r));
+    return full && low < 60 ? {t:`오늘은 ${low + 5}초 도전`, r:low + 5} : {t:'지난번 시간을 유지하세요.'};
+  }
+  const top = Math.max(...prev.sets.map(s => s.w));
+  if (!top) return null;
+  if (full && prev.sets.every(s => s.r >= REPS)) {
+    const next = round(top + (/덤벨|고블릿/.test(e.name) ? 2 : 2.5));
+    return {t:`오늘은 ${next}kg 도전`, w:next};
+  }
+  return {t:`${top}kg 유지 · ${REPS}회 × ${SETS}세트를 채우면 증량`};
+}
+function isRecord(e, a, b) {
+  const old = db.logs.filter(l => l.e === e.id);
+  if (!old.some(l => l.d < day)) return '';
+  if (e.u === '초') return b > Math.max(...old.map(l => l.r)) ? `${b}초` : '';
+  const top = Math.max(...old.map(l => l.w));
+  if (a > top) return `${a}kg`;
+  if (a === top && b > Math.max(...old.filter(l => l.w === top).map(l => l.r)))
+    return `${a ? a + 'kg' : '맨몸'} × ${b}회`;
+  return '';
+}
+function weekDays() {
+  const d = new Date(); d.setHours(12,0,0,0);
+  d.setDate(d.getDate() - (d.getDay() + 6) % 7);
+  return Array.from({length:7}, (_,i) => { const x = new Date(d); x.setDate(d.getDate() + i); return iso(x); });
+}
+function chart(pts, unit, goal) {
   if (!pts.length) return '<p class="dim">아직 기록이 없습니다.</p>';
   pts = pts.slice(-30);
-  const v = pts.map(p => p.v);
-  let lo = Math.min(...v), hi = Math.max(...v);
+  const v = pts.map(p => p.v), all = goal ? [...v, goal] : v;
+  let lo = Math.min(...all), hi = Math.max(...all);
   const gap = (hi - lo) * 0.15 || Math.max(1, hi * 0.1);
   lo = Math.max(0, lo - gap); hi += gap;
   const X = i => pts.length === 1 ? 190 : 50 + i * 280 / (pts.length - 1);
@@ -156,6 +253,8 @@ function chart(pts, unit) {
     s += `<line x1="50" x2="330" y1="${Y(n)}" y2="${Y(n)}" stroke="#414b59"/>
       <text x="44" y="${Y(n) + 4}" text-anchor="end" font-size="11" fill="#a3adba">${Math.round(n * 10) / 10}</text>`;
   });
+  if (goal) s += `<line x1="50" x2="330" y1="${Y(goal)}" y2="${Y(goal)}" stroke="#ffc857" stroke-width="2" stroke-dasharray="6 5"/>
+    <text x="330" y="${Y(goal) - 5}" text-anchor="end" font-size="11" fill="#ffc857">목표 ${goal}${unit}</text>`;
   s += `<polyline fill="none" stroke="#5dd39e" stroke-width="3" points="${pts.map((p,i) => X(i) + ',' + Y(p.v)).join(' ')}"/>`;
   pts.forEach((p,i) => s += `<circle cx="${X(i)}" cy="${Y(p.v)}" r="4" fill="#5dd39e"/>`);
   s += `<text x="50" y="195" font-size="11" fill="#a3adba">${pts[0].d.slice(5)}</text>`;
@@ -163,7 +262,9 @@ function chart(pts, unit) {
     s += `<text x="330" y="195" text-anchor="end" font-size="11" fill="#a3adba">${pts[pts.length - 1].d.slice(5)}</text>`;
   return s + `</svg><p class="dim">최근: ${round(v[v.length - 1])}${unit}</p>`;
 }
+const cardioText = c => `${esc(c.t)} ${c.min}분${c.inc ? ' · 경사 ' + c.inc + '%' : ''}${c.spd ? ' · ' + c.spd + 'km/h' : ''}`;
 
+/* ---------- 화면 ---------- */
 function viewLog() {
   const list = db.ex.filter(e => e.g === group);
   if (!list.some(e => e.id === exId)) {
@@ -175,9 +276,11 @@ function viewLog() {
   if (!list.length) return h + '<p class="dim">설정에서 종목을 추가해 주세요.</p>';
   h += `<div class="row wrap">${list.map(e =>
     `<button data-a="ex" data-v="${esc(e.id)}" class="${e.id === exId ? 'on' : ''}">${setsOn(e.id, day).length ? '✓ ' : ''}${esc(e.name)}</button>`).join('')}</div>`;
-  const e = exOf(exId), prev = lastBefore(exId), now = setsOn(exId, day);
+  const e = exOf(exId), prev = lastBefore(exId), now = setsOn(exId, day), tip = advice(e);
   h += `<div class="card last"><div class="dim">지난 기록${prev ? ' · ' + prev.d : ''}</div>
-    <div class="big">${prev ? summary(prev.sets, e.u) : '첫 기록입니다'}</div></div>
+    <div class="big">${prev ? summary(prev.sets, e.u) : '첫 기록입니다'}</div></div>`;
+  if (tip) h += `<div class="card tip row between"><b>${tip.t}</b>${tip.w || tip.r ? '<button data-a="apply">적용</button>' : ''}</div>`;
+  h += `<input id="note" data-ex="${esc(exId)}" value="${esc(db.notes[exId] || '')}" placeholder="메모 (예: 의자 높이 4칸)" aria-label="종목 메모">
     <div class="card"><div class="dim">무게(kg) · 맨몸은 0</div>
     <div class="row step"><button data-a="w" data-v="-2.5">−2.5</button><button data-a="w" data-v="-1">−1</button>
     <input class="num" id="w" type="number" inputmode="decimal" step="any" min="0" value="${w}" aria-label="무게">
@@ -191,6 +294,24 @@ function viewLog() {
     `<div class="row between"><span>${i + 1}세트 · <b>${s.w ? s.w + 'kg' : '맨몸'} × ${s.r}${e.u}</b></span>
      <button class="del" data-a="delset" data-v="${esc(s.id)}">삭제</button></div>`).join('');
   return h;
+}
+function viewCardio() {
+  const list = [...db.cardio].sort((a,b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
+  const p = list[list.length - 1] || {t:CARDIO[0], min:27, inc:5, spd:5};
+  const week = weekDays(), sum = {};
+  list.forEach(c => { sum[c.d] = (sum[c.d] || 0) + c.min; });
+  const total = week.reduce((t,d) => t + (sum[d] || 0), 0);
+  return `<h2>유산소</h2><div class="card">
+    <label>날짜<input type="date" id="cd" value="${today()}"></label>
+    <label>종류<select id="cty">${CARDIO.map(t => `<option ${t === p.t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    <div class="row"><label>시간(분)<input id="cm" type="number" inputmode="decimal" step="any" value="${p.min}"></label>
+    <label>경사(%)<input id="ci" type="number" inputmode="decimal" step="any" value="${p.inc || ''}"></label>
+    <label>속도(km/h)<input id="cs" type="number" inputmode="decimal" step="any" value="${p.spd || ''}"></label></div>
+    <button class="main" data-a="addcardio">유산소 저장</button></div>
+    <div class="card"><div class="dim">이번 주 합계</div><div class="big">${round(total)}분</div></div>
+    <div class="card">${chart(Object.keys(sum).sort().map(d => ({d, v:sum[d]})), '분')}</div>
+    ${list.slice(-15).reverse().map(c => `<div class="row between"><span><span class="dim">${c.d}</span><br>${cardioText(c)}</span>
+      <button class="del" data-a="delcardio" data-v="${esc(c.id)}">삭제</button></div>`).join('')}`;
 }
 function viewChart() {
   if (!db.ex.length) return '<h2>차트</h2><p class="dim">종목이 없습니다.</p>';
@@ -211,26 +332,55 @@ function viewChart() {
     <h3>최근 10회</h3>${ss.slice(-10).reverse().map(s =>
       `<div class="card"><div class="dim">${s.d}</div>${summary(s.sets, e.u)}</div>`).join('') || '<p class="dim">기록 없음</p>'}`;
 }
+function viewCal() {
+  const lift = new Set(db.logs.map(l => l.d)), car = new Set(db.cardio.map(c => c.d));
+  const count = weekDays().filter(d => lift.has(d) || car.has(d)).length;
+  const [y,m] = cal.split('-').map(Number);
+  const first = (new Date(y, m - 1, 1).getDay() + 6) % 7, n = new Date(y, m, 0).getDate();
+  let g = ['월','화','수','목','금','토','일'].map(x => `<div class="dim">${x}</div>`).join('') + '<div></div>'.repeat(first);
+  for (let i = 1; i <= n; i++) {
+    const d = `${cal}-${pad(i)}`;
+    g += `<button data-a="calday" data-v="${d}" class="${lift.has(d) ? 'lift' : car.has(d) ? 'cardio' : ''} ${d === calDay ? 'sel' : ''}">${i}</button>`;
+  }
+  const ids = [...new Set(db.logs.filter(l => l.d === calDay).map(l => l.e))];
+  const detail = ids.map(id => {
+    const e = exOf(id) || {name:'삭제된 종목', u:'회'};
+    return `<p><b>${esc(e.name)}</b><br>${summary(setsOn(id, calDay), e.u)}</p>`;
+  }).join('') + db.cardio.filter(c => c.d === calDay).map(c => `<p>${cardioText(c)}</p>`).join('');
+  return `<h2>운동 달력</h2><div class="card last"><div class="dim">이번 주(월~일)</div>
+    <div class="big">${count} / ${WEEK_GOAL}회${count >= WEEK_GOAL ? ' 달성! 🎉' : ''}</div></div>
+    <div class="card"><div class="row between"><button data-a="month" data-v="-1" aria-label="이전 달">◀</button>
+    <b>${y}년 ${m}월</b><button data-a="month" data-v="1" aria-label="다음 달">▶</button></div>
+    <div class="cal">${g}</div><p class="dim">초록: 근력운동한 날 · 파랑: 유산소만 한 날</p></div>
+    <div class="card"><h3>${calDay}</h3>${detail || '<p class="dim">기록이 없습니다.</p>'}</div>`;
+}
 function viewBody() {
-  const b = [...db.body].sort((a,c) => a.d < c.d ? -1 : 1);
+  const b = [...db.body].sort((a,c) => a.d < c.d ? -1 : 1), last = b[b.length - 1];
+  const left = last && db.goal ? round(last.kg - db.goal) : null;
   return `<h2>체중</h2><div class="card"><input type="date" id="bd" value="${today()}" aria-label="측정 날짜">
     <div class="row"><input id="bk" type="number" inputmode="decimal" step="any" placeholder="체중(kg)" aria-label="체중">
-    <button class="on" data-a="addbody" style="flex:0 0 80px">저장</button></div></div>
-    <div class="card">${chart(b.map(x => ({d:x.d, v:x.kg})), 'kg')}</div>
+    <button class="on" data-a="addbody" style="flex:0 0 80px">저장</button></div>
+    <div class="row"><input id="bg" type="number" inputmode="decimal" step="any" placeholder="목표 체중(kg)" aria-label="목표 체중" value="${db.goal || ''}">
+    <button data-a="goal" style="flex:0 0 80px">목표</button></div></div>
+    ${left === null ? '' : `<div class="card last big">${left > 0 ? `목표까지 ${left}kg` : '목표 체중 도달! 🎉'}</div>`}
+    <div class="card">${chart(b.map(x => ({d:x.d, v:x.kg})), 'kg', db.goal)}</div>
     ${b.slice(-15).reverse().map(x => `<div class="row between"><span>${x.d} · <b>${x.kg}kg</b></span>
       <button class="del" data-a="delbody" data-v="${x.d}">삭제</button></div>`).join('')}`;
 }
 function viewSet() {
-  return `<h2>설정</h2><div class="card"><h3 style="margin-top:0">종목 추가</h3>
+  const rests = [...new Set([0,60,90,120,180,db.rest])].sort((a,b) => a - b);
+  return `<h2>설정</h2><div class="card"><label>휴식 타이머
+    <select id="rest">${rests.map(s => `<option value="${s}" ${s === db.rest ? 'selected' : ''}>${s ? s + '초' : '끄기'}</option>`).join('')}</select></label></div>
+    <div class="card"><h3>종목 추가</h3>
     <input id="nn" placeholder="종목 이름" aria-label="종목 이름">
     <div class="row"><select id="ng" aria-label="루틴">${GROUPS.map(g => `<option>${g}</option>`).join('')}</select>
     <select id="nu" aria-label="단위"><option>회</option><option>초</option></select>
     <button class="on" data-a="addex" style="flex:0 0 80px">추가</button></div></div>
-    <div class="card"><h3 style="margin-top:0">백업</h3>
+    <div class="card"><h3>백업</h3>
     <button class="main" data-a="export">기록 내보내기</button>
     <p class="dim">가져오기: 현재 기록이 백업 파일의 내용으로 교체됩니다.</p>
     <input type="file" id="file" aria-label="백업 파일 가져오기"></div>
-    <div class="card"><h3 style="margin-top:0">드라이브 자동 백업</h3>
+    <div class="card"><h3>드라이브 자동 백업</h3>
     <input id="cu" placeholder="웹 앱 URL" aria-label="웹 앱 URL" value="${esc(localStorage.getItem(KEY + '-url') || '')}">
     <div class="row"><input id="ct" type="password" placeholder="토큰" aria-label="토큰" value="${esc(localStorage.getItem(KEY + '-token') || '')}"></div>
     <button class="main" data-a="cloud">저장하고 지금 백업</button>
@@ -239,51 +389,82 @@ function viewSet() {
       <button class="del" data-a="delex" data-v="${esc(e.id)}">삭제</button></div>`).join('')}`;
 }
 function render() {
-  $('app').innerHTML = {log:viewLog, chart:viewChart, body:viewBody, set:viewSet}[tab]();
-  $('nav').innerHTML = [['log','기록'],['chart','차트'],['body','체중'],['set','설정']].map(t =>
+  $('app').innerHTML = {log:viewLog, cardio:viewCardio, chart:viewChart, cal:viewCal, body:viewBody, set:viewSet}[tab]();
+  $('nav').innerHTML = [['log','기록'],['cardio','유산소'],['chart','차트'],['cal','달력'],['body','체중'],['set','설정']].map(t =>
     `<button data-a="tab" data-v="${t[0]}" class="${t[0] === tab ? 'on' : ''}">${t[1]}</button>`).join('');
 }
 
+/* ---------- 버튼 동작 (false를 돌려주면 화면을 다시 그리지 않음) ---------- */
 const actions = {
   tab: v => { tab = v; window.scrollTo(0,0); },
   group: v => { group = v; exId = ''; },
   ex: v => pick(v),
   metric: v => { metric = v; },
+  calday: v => { calDay = v; },
+  month: v => {
+    const [y,m] = cal.split('-').map(Number);
+    cal = iso(new Date(y, m - 1 + Number(v), 1)).slice(0,7);
+  },
+  restadd: () => { if (restEnd) { restEnd += 30000; drawRest(); } else startRest(30); return false; },
+  reststop: () => { stopRest(); return false; },
+  apply: () => {
+    const t = advice(exOf(exId));
+    if (t && t.w) { w = t.w; r = REPS; }
+    if (t && t.r) r = t.r;
+  },
   w: v => { w = Math.max(0, round((Number(w) || 0) + Number(v))); },
   r: v => { r = Math.max(1, Math.round((Number(r) || 0) + Number(v))); },
   add: () => {
     const a = Number(w), b = Number(r);
     if (w === '' || !isFinite(a) || a < 0 || !Number.isInteger(b) || b < 1)
-      return alert('무게와 횟수를 확인해 주세요.');
+      return fail('무게와 횟수를 확인해 주세요.');
+    const e = exOf(exId), rec = isRecord(e, a, b);
     db.logs.push({id:uid(), d:day, e:exId, w:a, r:b}); save();
+    if (rec) toast(`🏆 신기록! ${e.name} ${rec}`);
+    if (day === today()) startRest(db.rest);
   },
   delset: v => {
-    if (!confirm('이 세트를 삭제할까요?')) return;
+    if (!confirm('이 세트를 삭제할까요?')) return false;
     db.logs = db.logs.filter(l => l.id !== v); save();
+  },
+  addcardio: () => {
+    const d = $('cd').value, min = Number($('cm').value), inc = Number($('ci').value), spd = Number($('cs').value);
+    if (!d || !(min > 0) || !(inc >= 0) || !(spd >= 0)) return fail('날짜와 시간을 확인해 주세요.');
+    db.cardio.push({id:uid(), d, t:$('cty').value, min, inc, spd}); save();
+  },
+  delcardio: v => {
+    if (!confirm('이 유산소 기록을 삭제할까요?')) return false;
+    db.cardio = db.cardio.filter(c => c.id !== v); save();
   },
   addbody: () => {
     const d = $('bd').value, kg = Number($('bk').value);
-    if (!d || !(kg > 0)) return alert('날짜와 체중을 확인해 주세요.');
+    if (!d || !(kg > 0)) return fail('날짜와 체중을 확인해 주세요.');
     db.body = db.body.filter(b => b.d !== d); db.body.push({d, kg}); save();
   },
   delbody: v => {
-    if (!confirm('이 체중 기록을 삭제할까요?')) return;
+    if (!confirm('이 체중 기록을 삭제할까요?')) return false;
     db.body = db.body.filter(b => b.d !== v); save();
+  },
+  goal: () => {
+    const g = Number($('bg').value);
+    if (!(g >= 0)) return fail('목표 체중을 확인해 주세요.');
+    db.goal = g; save();
   },
   addex: () => {
     const name = $('nn').value.trim();
-    if (!name) return alert('종목 이름을 입력해 주세요.');
+    if (!name) return fail('종목 이름을 입력해 주세요.');
     db.ex.push({id:uid(), name, g:$('ng').value, u:$('nu').value}); save();
   },
   delex: v => {
-    if (!confirm('종목과 해당 기록을 모두 삭제할까요?')) return;
+    if (!confirm('종목과 해당 기록을 모두 삭제할까요?')) return false;
     db.ex = db.ex.filter(e => e.id !== v);
-    db.logs = db.logs.filter(l => l.e !== v); save();
+    db.logs = db.logs.filter(l => l.e !== v);
+    delete db.notes[v]; save();
   },
   cloud: () => {
     const url = $('cu').value.trim(), token = $('ct').value.trim();
     if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url) || !token)
-      return alert('URL과 토큰을 확인해 주세요.');
+      return fail('URL과 토큰을 확인해 주세요.');
     localStorage.setItem(KEY + '-url', url);
     localStorage.setItem(KEY + '-token', token);
     localStorage.setItem(KEY + '-dirty', uid());
@@ -295,22 +476,24 @@ const actions = {
     a.href = url; a.download = 'gym-' + today() + '.json';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
+    return false;
   }
 };
 document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-a]');
-  if (!b) return;
-  actions[b.dataset.a](b.dataset.v);
-  render();
+  if (b && actions[b.dataset.a](b.dataset.v) !== false) render();
 });
 document.addEventListener('input', ev => {
-  if (ev.target.id === 'w') w = ev.target.value;
-  if (ev.target.id === 'r') r = ev.target.value;
+  const t = ev.target;
+  if (t.id === 'w') w = t.value;
+  if (t.id === 'r') r = t.value;
+  if (t.id === 'note') { db.notes[t.dataset.ex] = t.value; save(); }
 });
 document.addEventListener('change', async ev => {
   const t = ev.target;
   if (t.id === 'day') { day = t.value || today(); if (exId) pick(exId); render(); }
   if (t.id === 'cex') { pick(t.value); group = exOf(exId).g; render(); }
+  if (t.id === 'rest') { db.rest = Number(t.value); save(); }
   if (t.id === 'file' && t.files[0]) {
     try {
       const next = clean(JSON.parse(await t.files[0].text()));
@@ -322,10 +505,16 @@ document.addEventListener('change', async ev => {
   }
 });
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && day === autoDay && today() !== autoDay) {
-    day = autoDay = today(); if (exId) pick(exId); render();
+  if (document.hidden) return;
+  if (restEnd) awake(true);
+  if (day === autoDay && today() !== autoDay) {
+    day = autoDay = today(); cal = day.slice(0,7); calDay = day;
+    if (exId) pick(exId);
+    render();
   }
 });
+window.addEventListener('online', () => cloud());
+setTimeout(cloud, 1500);
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 render();
