@@ -83,10 +83,32 @@ function load() {
     return fresh();
   }
 }
+  
+let cloudTimer;
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(db)); }
-  catch (e) { alert('저장에 실패했습니다. 휴대폰 저장공간을 확인해 주세요.'); }
+  try {
+    localStorage.setItem(KEY, JSON.stringify(db));
+    localStorage.setItem(KEY + '-dirty', uid());
+  } catch (e) { alert('저장에 실패했습니다. 휴대폰 저장공간을 확인해 주세요.'); return; }
+  clearTimeout(cloudTimer);
+  cloudTimer = setTimeout(cloud, 3000);
 }
+async function cloud(manual) {
+  const url = localStorage.getItem(KEY + '-url'), token = localStorage.getItem(KEY + '-token');
+  const mark = localStorage.getItem(KEY + '-dirty');
+  if (!url || !token || !mark) return;
+  try {
+    const res = await fetch(url, {method:'POST', body:JSON.stringify({token, data:db})});
+    if ((await res.text()) !== 'ok') throw new Error('거부됨');
+    if (localStorage.getItem(KEY + '-dirty') === mark) localStorage.removeItem(KEY + '-dirty');
+    localStorage.setItem(KEY + '-cloud', new Date().toLocaleString('ko-KR'));
+    if (manual === true) { alert('드라이브에 백업했습니다.'); render(); }
+  } catch (e) {
+    if (manual === true) alert('백업에 실패했습니다. URL, 토큰, 인터넷 연결을 확인해 주세요.');
+  }
+}
+window.addEventListener('online', () => cloud());
+setTimeout(cloud, 1500);
 
 let db = load();
 let tab = 'log', group = 'A', exId = '', day = today(), autoDay = day;
