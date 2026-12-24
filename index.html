@@ -230,6 +230,11 @@ function viewSet() {
     <button class="main" data-a="export">기록 내보내기</button>
     <p class="dim">가져오기: 현재 기록이 백업 파일의 내용으로 교체됩니다.</p>
     <input type="file" id="file" aria-label="백업 파일 가져오기"></div>
+    <div class="card"><h3 style="margin-top:0">드라이브 자동 백업</h3>
+    <input id="cu" placeholder="웹 앱 URL" aria-label="웹 앱 URL" value="${esc(localStorage.getItem(KEY + '-url') || '')}">
+    <div class="row"><input id="ct" type="password" placeholder="토큰" aria-label="토큰" value="${esc(localStorage.getItem(KEY + '-token') || '')}"></div>
+    <button class="main" data-a="cloud">저장하고 지금 백업</button>
+    <p class="dim">마지막 백업: ${esc(localStorage.getItem(KEY + '-cloud') || '없음')}</p></div>
     <h3>종목 목록</h3>${db.ex.map(e => `<div class="row between"><span>${esc(e.g)} · ${esc(e.name)}</span>
       <button class="del" data-a="delex" data-v="${esc(e.id)}">삭제</button></div>`).join('')}`;
 }
@@ -274,6 +279,15 @@ const actions = {
     if (!confirm('종목과 해당 기록을 모두 삭제할까요?')) return;
     db.ex = db.ex.filter(e => e.id !== v);
     db.logs = db.logs.filter(l => l.e !== v); save();
+  },
+  cloud: () => {
+    const url = $('cu').value.trim(), token = $('ct').value.trim();
+    if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url) || !token)
+      return alert('URL과 토큰을 확인해 주세요.');
+    localStorage.setItem(KEY + '-url', url);
+    localStorage.setItem(KEY + '-token', token);
+    localStorage.setItem(KEY + '-dirty', uid());
+    cloud(true);
   },
   export: () => {
     const url = URL.createObjectURL(new Blob([JSON.stringify(db, null, 2)], {type:'application/json'}));
