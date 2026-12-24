@@ -9,31 +9,42 @@
 <style>
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;background:#14171c;color:#eef1f5;font:16px/1.5 system-ui,sans-serif;padding:16px 16px 160px}
+body{margin:0;background:#14171c;color:#eef1f5;font:16px/1.5 system-ui,sans-serif;padding:16px 16px 170px}
 main{max-width:520px;margin:auto}
-h2{font-size:20px;margin:4px 0 12px}
-h3{font-size:16px;margin:20px 0 8px}
+h2{font-size:22px;margin:4px 0 14px}
+h3{font-size:16px;margin:24px 0 8px}
 .card h3:first-child{margin-top:0}
-.card{background:#20252d;border-radius:14px;padding:14px;margin:12px 0}
-.last{border-left:4px solid #5dd39e}
-.tip{border-left:4px solid #ffc857}
+.card{background:#20252d;border-radius:14px;padding:16px;margin:14px 0}
 .big{font-size:19px;font-weight:700}
 .dim{color:#a3adba;font-size:14px}
-.row{display:flex;gap:8px;align-items:center;margin:8px 0}
+.good{color:#5dd39e;font-weight:700}
+.tip{color:#ffc857;font-weight:700}
+.row{display:flex;gap:8px;align-items:center;margin:10px 0}
 .wrap{flex-wrap:wrap}
 .between{justify-content:space-between}
+.grow{flex:1;min-width:0}
 button,input,select{font:inherit;color:inherit;background:#2d343f;border:1px solid #414b59;border-radius:10px;min-height:48px;padding:8px 12px}
 input,select{width:100%;min-width:0}
-label{display:block;flex:1;min-width:0;font-size:14px;color:#a3adba}
+label{display:block;flex:1;min-width:0;font-size:14px;color:#a3adba;margin:8px 0}
 label input,label select{color:#eef1f5;font-size:16px}
 .num{text-align:center;font-size:22px;font-weight:700;padding:4px}
 .step button{flex:0 0 54px;padding:4px}
 .on{background:#5dd39e;color:#10251b;border-color:#5dd39e;font-weight:700}
 .main{width:100%;background:#5dd39e;color:#10251b;border:0;font-weight:700;font-size:18px;min-height:56px}
-.del{color:#ff9d9d;min-height:40px}
+.sub{width:100%;border-style:dashed}
+.del{color:#ff9d9d}
+.small{min-height:42px;padding:4px 10px;font-size:14px}
+.seg{display:flex;background:#20252d;border-radius:12px;padding:4px;margin-bottom:16px}
+.seg button{flex:1;border:0;background:transparent;min-height:44px;padding:4px}
+.seg .on{background:#414b59;color:#fff}
+.item{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;background:#20252d;border:0;border-radius:14px;min-height:64px;padding:12px 16px;margin:8px 0}
+.item span:last-child{text-align:right;flex-shrink:0}
+summary{font-weight:700;min-height:32px;cursor:pointer}
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#1a1e25;border-top:1px solid #353d49;padding:6px;gap:4px}
-nav button{flex:1;border:0;padding:0;font-size:14px;min-width:0}
-#timer{position:fixed;left:8px;right:8px;bottom:68px;display:flex;gap:8px;align-items:center;background:#33506b;border-radius:14px;padding:8px 12px}
+nav button{flex:1;border:0;background:transparent;padding:2px;font-size:13px;line-height:1.4;color:#a3adba;min-width:0}
+nav .on{background:#2d343f;color:#5dd39e}
+nav b{display:block;font-size:20px;font-weight:400}
+#timer{position:fixed;left:8px;right:8px;bottom:76px;display:flex;gap:8px;align-items:center;background:#33506b;border-radius:14px;padding:8px 12px}
 #timer.done{background:#a34a2f}
 #timer span{flex:1;font-size:20px;font-weight:700}
 #toast{position:fixed;left:16px;right:16px;top:16px;background:#ffc857;color:#2b2000;border-radius:14px;padding:14px;text-align:center;font-weight:700}
@@ -62,7 +73,7 @@ const SEED = [
   ['고블릿 스쿼트','B'],['덤벨 숄더프레스','B'],['시티드 로우','B'],
   ['레그컬','B'],['데드버그','B']
 ];
-const GROUPS = ['A','B','기타'];
+const defaultGroups = () => [{id:'A', name:'A일'},{id:'B', name:'B일'},{id:'기타', name:'기타'}];
 const CARDIO = ['경사 걷기','실내자전거','일립티컬','러닝','기타'];
 const WEEK_GOAL = 3, REPS = 12, SETS = 3;
 const $ = id => document.getElementById(id);
@@ -78,6 +89,7 @@ const fail = msg => { alert(msg); return false; };
 /* ---------- 데이터 ---------- */
 function fresh() {
   return {
+    groups: defaultGroups(),
     ex: SEED.map((s,i) => ({id:'s'+i, name:s[0], g:s[1], u:s[2] || '회'})),
     logs: [], body: [], cardio: [], notes: {}, goal: 0, rest: 90
   };
@@ -87,11 +99,14 @@ function clean(o) {
     throw new Error('형식 오류');
   const okDate = d => /^\d{4}-\d{2}-\d{2}$/.test(d);
   const plus = n => Math.max(0, Number(n) || 0);
+  const groups = Array.isArray(o.groups) && o.groups.length
+    ? o.groups.map(g => ({id:String(g.id), name:String(g.name)})) : defaultGroups();
   const notes = {};
   Object.entries(o.notes || {}).forEach(([k,v]) => { notes[k] = String(v); });
   return {
+    groups,
     ex: o.ex.map(e => ({id:String(e.id), name:String(e.name),
-      g:GROUPS.includes(e.g) ? e.g : '기타', u:e.u === '초' ? '초' : '회'})),
+      g:groups.some(g => g.id === String(e.g)) ? String(e.g) : groups[0].id, u:e.u === '초' ? '초' : '회'})),
     logs: o.logs.filter(l => okDate(l.d) && isFinite(l.w) && isFinite(l.r))
       .map(l => ({id:String(l.id), d:l.d, e:String(l.e), w:Number(l.w), r:Number(l.r)})),
     body: o.body.filter(b => okDate(b.d) && isFinite(b.kg))
@@ -136,8 +151,9 @@ async function cloud(manual) {
 }
 
 let db = load();
-let tab = 'log', group = 'A', exId = '', day = today(), autoDay = day;
-let w = 20, r = 12, metric = 'top';
+let tab = 'log', logSub = 'lift', histSub = 'cal';
+let group = db.groups[0].id, exId = '', open = false, edit = '';
+let day = today(), autoDay = day, w = 20, r = 12, metric = 'top';
 let cal = day.slice(0,7), calDay = day;
 
 /* ---------- 휴식 타이머, 알림 ---------- */
@@ -182,6 +198,8 @@ function toast(msg) {
 
 /* ---------- 계산 ---------- */
 const exOf = id => db.ex.find(e => e.id === id);
+const exIn = g => db.ex.filter(e => e.g === g);
+const groupOf = id => db.groups.find(g => g.id === id);
 const setsOn = (id, d) => db.logs.filter(l => l.e === id && l.d === d);
 function sessions(id) {
   const m = {};
@@ -239,6 +257,12 @@ function weekDays() {
   d.setDate(d.getDate() - (d.getDay() + 6) % 7);
   return Array.from({length:7}, (_,i) => { const x = new Date(d); x.setDate(d.getDate() + i); return iso(x); });
 }
+function moveEx(id, dir) {
+  const e = exOf(id), list = exIn(e.g), other = list[list.indexOf(e) + dir];
+  if (!other) return false;
+  const i = db.ex.indexOf(e), j = db.ex.indexOf(other);
+  db.ex[i] = other; db.ex[j] = e; save();
+}
 function chart(pts, unit, goal) {
   if (!pts.length) return '<p class="dim">아직 기록이 없습니다.</p>';
   pts = pts.slice(-30);
@@ -263,24 +287,39 @@ function chart(pts, unit, goal) {
   return s + `</svg><p class="dim">최근: ${round(v[v.length - 1])}${unit}</p>`;
 }
 const cardioText = c => `${esc(c.t)} ${c.min}분${c.inc ? ' · 경사 ' + c.inc + '%' : ''}${c.spd ? ' · ' + c.spd + 'km/h' : ''}`;
+const seg = (a, items, cur) => `<div class="seg">${items.map(i =>
+  `<button data-a="${a}" data-v="${i[0]}" class="${i[0] === cur ? 'on' : ''}">${i[1]}</button>`).join('')}</div>`;
+const groupChips = () => db.groups.map(g =>
+  `<button data-a="group" data-v="${esc(g.id)}" class="${g.id === group ? 'on' : ''}">${esc(g.name)}</button>`).join('');
 
-/* ---------- 화면 ---------- */
+/* ---------- 운동 ---------- */
 function viewLog() {
-  const list = db.ex.filter(e => e.g === group);
-  if (!list.some(e => e.id === exId)) {
-    if (list[0]) pick(list[0].id); else exId = '';
-  }
-  let h = `<h2>운동 기록</h2><input type="date" id="day" value="${day}" aria-label="날짜">
-    <div class="row">${GROUPS.map(g =>
-      `<button data-a="group" data-v="${g}" class="${g === group ? 'on' : ''}" style="flex:1">${g === '기타' ? g : g + '일'}</button>`).join('')}</div>`;
-  if (!list.length) return h + '<p class="dim">설정에서 종목을 추가해 주세요.</p>';
-  h += `<div class="row wrap">${list.map(e =>
-    `<button data-a="ex" data-v="${esc(e.id)}" class="${e.id === exId ? 'on' : ''}">${setsOn(e.id, day).length ? '✓ ' : ''}${esc(e.name)}</button>`).join('')}</div>`;
+  if (logSub === 'lift' && open && exOf(exId)) return viewExercise();
+  return '<h2>운동</h2>' + seg('logsub', [['lift','근력'],['cardio','유산소']], logSub)
+    + (logSub === 'lift' ? viewList() : viewCardio());
+}
+function viewList() {
+  const list = exIn(group), done = list.filter(e => setsOn(e.id, day).length).length;
+  return `<label>날짜<input type="date" id="day" value="${day}"></label>
+    <div class="row wrap">${groupChips()}</div>
+    ${list.length ? `<p class="dim">${done} / ${list.length}종목 완료 · 종목을 누르면 기록할 수 있습니다</p>` : '<p class="dim">종목이 없습니다. 루틴 메뉴에서 추가해 주세요.</p>'}
+    ${list.map(e => {
+      const now = setsOn(e.id, day), prev = lastBefore(e.id);
+      const top = prev ? Math.max(...prev.sets.map(s => s.w)) : 0;
+      const info = now.length ? `<span class="good">✓ ${now.length}세트</span>`
+        : `<span class="dim">${prev ? '지난번 ' + (top ? top + 'kg' : prev.sets[0].r + e.u) : '첫 기록'}</span>`;
+      return `<button class="item" data-a="ex" data-v="${esc(e.id)}"><span>${esc(e.name)}</span>${info}</button>`;
+    }).join('')}`;
+}
+function viewExercise() {
   const e = exOf(exId), prev = lastBefore(exId), now = setsOn(exId, day), tip = advice(e);
-  h += `<div class="card last"><div class="dim">지난 기록${prev ? ' · ' + prev.d : ''}</div>
-    <div class="big">${prev ? summary(prev.sets, e.u) : '첫 기록입니다'}</div></div>`;
-  if (tip) h += `<div class="card tip row between"><b>${tip.t}</b>${tip.w || tip.r ? '<button data-a="apply">적용</button>' : ''}</div>`;
-  h += `<input id="note" data-ex="${esc(exId)}" value="${esc(db.notes[exId] || '')}" placeholder="메모 (예: 의자 높이 4칸)" aria-label="종목 메모">
+  const list = exIn(e.g), next = list[list.indexOf(e) + 1];
+  return `<button class="small" data-a="back">← 목록</button>
+    <h2 style="margin-top:14px">${esc(e.name)}</h2>
+    ${day === today() ? '' : `<p class="tip">${day} 기록을 입력하는 중</p>`}
+    <div class="card"><div class="dim">지난 기록${prev ? ' · ' + prev.d : ''}</div>
+    <div class="big">${prev ? summary(prev.sets, e.u) : '첫 기록입니다'}</div>
+    ${tip ? `<div class="row between"><span class="tip">${tip.t}</span>${tip.w || tip.r ? '<button class="small" data-a="apply">적용</button>' : ''}</div>` : ''}</div>
     <div class="card"><div class="dim">무게(kg) · 맨몸은 0</div>
     <div class="row step"><button data-a="w" data-v="-2.5">−2.5</button><button data-a="w" data-v="-1">−1</button>
     <input class="num" id="w" type="number" inputmode="decimal" step="any" min="0" value="${w}" aria-label="무게">
@@ -289,48 +328,33 @@ function viewLog() {
     <div class="row step"><button data-a="r" data-v="-1">−1</button>
     <input class="num" id="r" type="number" inputmode="numeric" min="1" value="${r}" aria-label="횟수 또는 시간">
     <button data-a="r" data-v="1">+1</button></div>
-    <button class="main" data-a="add">${now.length + 1}세트 저장</button></div>`;
-  if (now.length) h += '<h3>이날 기록</h3>' + now.map((s,i) =>
-    `<div class="row between"><span>${i + 1}세트 · <b>${s.w ? s.w + 'kg' : '맨몸'} × ${s.r}${e.u}</b></span>
-     <button class="del" data-a="delset" data-v="${esc(s.id)}">삭제</button></div>`).join('');
-  return h;
+    <button class="main" data-a="add">${now.length + 1}세트 저장</button></div>
+    ${now.length ? `<div class="card"><h3>이날 기록</h3>${now.map((s,i) =>
+      `<div class="row between"><span>${i + 1}세트 · <b>${s.w ? s.w + 'kg' : '맨몸'} × ${s.r}${e.u}</b></span>
+       <button class="del small" data-a="delset" data-v="${esc(s.id)}">삭제</button></div>`).join('')}</div>` : ''}
+    <label>메모<input id="note" data-ex="${esc(exId)}" value="${esc(db.notes[exId] || '')}" placeholder="예: 의자 높이 4칸"></label>
+    ${next ? `<button class="item" data-a="ex" data-v="${esc(next.id)}"><span>다음: ${esc(next.name)}</span><span>→</span></button>` : ''}`;
 }
 function viewCardio() {
   const list = [...db.cardio].sort((a,b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
   const p = list[list.length - 1] || {t:CARDIO[0], min:27, inc:5, spd:5};
-  const week = weekDays(), sum = {};
-  list.forEach(c => { sum[c.d] = (sum[c.d] || 0) + c.min; });
-  const total = week.reduce((t,d) => t + (sum[d] || 0), 0);
-  return `<h2>유산소</h2><div class="card">
+  const total = weekDays().reduce((t,d) => t + db.cardio.filter(c => c.d === d).reduce((s,c) => s + c.min, 0), 0);
+  return `<div class="card">
     <label>날짜<input type="date" id="cd" value="${today()}"></label>
     <label>종류<select id="cty">${CARDIO.map(t => `<option ${t === p.t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     <div class="row"><label>시간(분)<input id="cm" type="number" inputmode="decimal" step="any" value="${p.min}"></label>
     <label>경사(%)<input id="ci" type="number" inputmode="decimal" step="any" value="${p.inc || ''}"></label>
     <label>속도(km/h)<input id="cs" type="number" inputmode="decimal" step="any" value="${p.spd || ''}"></label></div>
     <button class="main" data-a="addcardio">유산소 저장</button></div>
-    <div class="card"><div class="dim">이번 주 합계</div><div class="big">${round(total)}분</div></div>
-    <div class="card">${chart(Object.keys(sum).sort().map(d => ({d, v:sum[d]})), '분')}</div>
-    ${list.slice(-15).reverse().map(c => `<div class="row between"><span><span class="dim">${c.d}</span><br>${cardioText(c)}</span>
-      <button class="del" data-a="delcardio" data-v="${esc(c.id)}">삭제</button></div>`).join('')}`;
+    <div class="card"><h3>최근 기록 · 이번 주 ${round(total)}분</h3>
+    ${list.slice(-10).reverse().map(c => `<div class="row between"><span><span class="dim">${c.d}</span><br>${cardioText(c)}</span>
+      <button class="del small" data-a="delcardio" data-v="${esc(c.id)}">삭제</button></div>`).join('') || '<p class="dim">기록이 없습니다.</p>'}</div>`;
 }
-function viewChart() {
-  if (!db.ex.length) return '<h2>차트</h2><p class="dim">종목이 없습니다.</p>';
-  if (!exOf(exId)) pick(db.ex[0].id);
-  const e = exOf(exId), ss = sessions(exId), sec = e.u === '초';
-  const m = sec ? 'reps' : metric;
-  const val = {
-    top: a => Math.max(...a.map(s => s.w)),
-    vol: a => a.reduce((t,s) => t + s.w * s.r, 0),
-    reps: a => Math.max(...a.map(s => s.r))
-  }[m];
-  const names = sec ? [['reps','최고 시간']] : [['top','최고 무게'],['vol','총 볼륨'],['reps','최고 횟수']];
-  return `<h2>차트</h2><select id="cex" aria-label="종목">${db.ex.map(x =>
-    `<option value="${esc(x.id)}" ${x.id === exId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
-    <div class="row">${names.map(n =>
-      `<button data-a="metric" data-v="${n[0]}" class="${n[0] === m ? 'on' : ''}" style="flex:1">${n[1]}</button>`).join('')}</div>
-    <div class="card">${chart(ss.map(s => ({d:s.d, v:val(s.sets)})), m === 'reps' ? e.u : 'kg')}</div>
-    <h3>최근 10회</h3>${ss.slice(-10).reverse().map(s =>
-      `<div class="card"><div class="dim">${s.d}</div>${summary(s.sets, e.u)}</div>`).join('') || '<p class="dim">기록 없음</p>'}`;
+
+/* ---------- 내 기록 ---------- */
+function viewHist() {
+  return '<h2>내 기록</h2>' + seg('histsub', [['cal','달력'],['chart','차트'],['body','체중']], histSub)
+    + {cal:viewCal, chart:viewChart, body:viewBody}[histSub]();
 }
 function viewCal() {
   const lift = new Set(db.logs.map(l => l.d)), car = new Set(db.cardio.map(c => c.d));
@@ -347,58 +371,111 @@ function viewCal() {
     const e = exOf(id) || {name:'삭제된 종목', u:'회'};
     return `<p><b>${esc(e.name)}</b><br>${summary(setsOn(id, calDay), e.u)}</p>`;
   }).join('') + db.cardio.filter(c => c.d === calDay).map(c => `<p>${cardioText(c)}</p>`).join('');
-  return `<h2>운동 달력</h2><div class="card last"><div class="dim">이번 주(월~일)</div>
-    <div class="big">${count} / ${WEEK_GOAL}회${count >= WEEK_GOAL ? ' 달성! 🎉' : ''}</div></div>
+  return `<p class="big">이번 주 ${count} / ${WEEK_GOAL}회${count >= WEEK_GOAL ? ' 달성! 🎉' : ''}</p>
     <div class="card"><div class="row between"><button data-a="month" data-v="-1" aria-label="이전 달">◀</button>
     <b>${y}년 ${m}월</b><button data-a="month" data-v="1" aria-label="다음 달">▶</button></div>
     <div class="cal">${g}</div><p class="dim">초록: 근력운동한 날 · 파랑: 유산소만 한 날</p></div>
     <div class="card"><h3>${calDay}</h3>${detail || '<p class="dim">기록이 없습니다.</p>'}</div>`;
 }
+function viewChart() {
+  if (!db.ex.length) return '<p class="dim">종목이 없습니다.</p>';
+  if (!exOf(exId)) pick(db.ex[0].id);
+  const e = exOf(exId), ss = sessions(exId), sec = e.u === '초', m = sec ? 'reps' : metric;
+  const val = {
+    top: a => Math.max(...a.map(s => s.w)),
+    vol: a => a.reduce((t,s) => t + s.w * s.r, 0),
+    reps: a => Math.max(...a.map(s => s.r))
+  }[m];
+  const names = sec ? [['reps','최고 시간']] : [['top','최고 무게'],['vol','총 볼륨'],['reps','최고 횟수']];
+  return `<label>종목<select id="cex">${db.groups.map(g => `<optgroup label="${esc(g.name)}">${exIn(g.id).map(x =>
+    `<option value="${esc(x.id)}" ${x.id === exId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+    <div class="row">${names.map(n =>
+      `<button data-a="metric" data-v="${n[0]}" class="grow small ${n[0] === m ? 'on' : ''}">${n[1]}</button>`).join('')}</div>
+    <div class="card">${chart(ss.map(s => ({d:s.d, v:val(s.sets)})), m === 'reps' ? e.u : 'kg')}</div>
+    <div class="card"><h3>최근 10회</h3>${ss.slice(-10).reverse().map(s =>
+      `<p><span class="dim">${s.d}</span><br>${summary(s.sets, e.u)}</p>`).join('') || '<p class="dim">기록이 없습니다.</p>'}</div>`;
+}
 function viewBody() {
   const b = [...db.body].sort((a,c) => a.d < c.d ? -1 : 1), last = b[b.length - 1];
   const left = last && db.goal ? round(last.kg - db.goal) : null;
-  return `<h2>체중</h2><div class="card"><input type="date" id="bd" value="${today()}" aria-label="측정 날짜">
+  return `<div class="card"><h3>체중 입력</h3><input type="date" id="bd" value="${today()}" aria-label="측정 날짜">
     <div class="row"><input id="bk" type="number" inputmode="decimal" step="any" placeholder="체중(kg)" aria-label="체중">
-    <button class="on" data-a="addbody" style="flex:0 0 80px">저장</button></div>
+    <button class="on" data-a="addbody" style="flex:0 0 80px">저장</button></div></div>
+    <div class="card"><h3>변화${left === null ? '' : left > 0 ? ` · 목표까지 ${left}kg` : ' · 목표 도달! 🎉'}</h3>
+    ${chart(b.map(x => ({d:x.d, v:x.kg})), 'kg', db.goal)}</div>
+    <details class="card"><summary>목표 체중${db.goal ? ' · ' + db.goal + 'kg' : ''}</summary>
     <div class="row"><input id="bg" type="number" inputmode="decimal" step="any" placeholder="목표 체중(kg)" aria-label="목표 체중" value="${db.goal || ''}">
-    <button data-a="goal" style="flex:0 0 80px">목표</button></div></div>
-    ${left === null ? '' : `<div class="card last big">${left > 0 ? `목표까지 ${left}kg` : '목표 체중 도달! 🎉'}</div>`}
-    <div class="card">${chart(b.map(x => ({d:x.d, v:x.kg})), 'kg', db.goal)}</div>
-    ${b.slice(-15).reverse().map(x => `<div class="row between"><span>${x.d} · <b>${x.kg}kg</b></span>
-      <button class="del" data-a="delbody" data-v="${x.d}">삭제</button></div>`).join('')}`;
+    <button data-a="goal" style="flex:0 0 80px">저장</button></div></details>
+    <details class="card"><summary>지난 체중 기록</summary>${b.slice(-15).reverse().map(x =>
+      `<div class="row between"><span>${x.d} · <b>${x.kg}kg</b></span>
+      <button class="del small" data-a="delbody" data-v="${x.d}">삭제</button></div>`).join('') || '<p class="dim">기록이 없습니다.</p>'}</details>`;
 }
+
+/* ---------- 루틴 ---------- */
+function exForm(e) {
+  const used = e.id && db.logs.some(l => l.e === e.id);
+  return `<div class="card"><h3>${e.id ? '종목 수정' : '새 종목'}</h3>
+    <label>종목 이름<input id="fn" value="${esc(e.name)}"></label>
+    <div class="row"><label>루틴<select id="fg">${db.groups.map(g =>
+      `<option value="${esc(g.id)}" ${g.id === e.g ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label>
+    <label>단위<select id="fu" ${used ? 'disabled' : ''}><option ${e.u === '회' ? 'selected' : ''}>회</option><option ${e.u === '초' ? 'selected' : ''}>초</option></select></label></div>
+    ${used ? '<p class="dim">기록이 있는 종목은 단위를 바꿀 수 없습니다.</p>' : ''}
+    <div class="row"><button class="on grow" data-a="saveex">저장</button><button class="grow" data-a="edit" data-v="">취소</button>
+    ${e.id ? `<button class="del" data-a="delex" data-v="${esc(e.id)}">삭제</button>` : ''}</div></div>`;
+}
+function viewRoutine() {
+  const g = groupOf(group), list = exIn(group);
+  return `<h2>루틴</h2><div class="row wrap">${groupChips()}<button data-a="addgroup" style="border-style:dashed">+ 새 루틴</button></div>
+    <div class="card"><div class="big">${esc(g.name)}</div>
+    <div class="row wrap"><button class="small" data-a="rengroup">이름 변경</button>
+    <button class="small" data-a="movegroup" data-v="-1">◀ 앞으로</button><button class="small" data-a="movegroup" data-v="1">뒤로 ▶</button>
+    <button class="small del" data-a="delgroup">루틴 삭제</button></div></div>
+    <h3>종목 ${list.length}개</h3>
+    ${list.map(e => edit === e.id ? exForm(e) : `<div class="item"><span class="grow">${esc(e.name)}</span><span>
+      <button class="small" data-a="exup" data-v="${esc(e.id)}" aria-label="위로">▲</button>
+      <button class="small" data-a="exdown" data-v="${esc(e.id)}" aria-label="아래로">▼</button>
+      <button class="small" data-a="edit" data-v="${esc(e.id)}">수정</button></span></div>`).join('')}
+    ${edit === 'new' ? exForm({id:'', name:'', g:group, u:'회'}) : '<button class="sub" data-a="edit" data-v="new">+ 종목 추가</button>'}`;
+}
+
+/* ---------- 설정 ---------- */
 function viewSet() {
   const rests = [...new Set([0,60,90,120,180,db.rest])].sort((a,b) => a - b);
-  return `<h2>설정</h2><div class="card"><label>휴식 타이머
+  const url = localStorage.getItem(KEY + '-url') || '', token = localStorage.getItem(KEY + '-token') || '';
+  const linked = url && token;
+  return `<h2>설정</h2>
+    <h3>운동</h3><div class="card"><label>세트 사이 휴식 타이머
     <select id="rest">${rests.map(s => `<option value="${s}" ${s === db.rest ? 'selected' : ''}>${s ? s + '초' : '끄기'}</option>`).join('')}</select></label></div>
-    <div class="card"><h3>종목 추가</h3>
-    <input id="nn" placeholder="종목 이름" aria-label="종목 이름">
-    <div class="row"><select id="ng" aria-label="루틴">${GROUPS.map(g => `<option>${g}</option>`).join('')}</select>
-    <select id="nu" aria-label="단위"><option>회</option><option>초</option></select>
-    <button class="on" data-a="addex" style="flex:0 0 80px">추가</button></div></div>
-    <div class="card"><h3>백업</h3>
-    <button class="main" data-a="export">기록 내보내기</button>
-    <p class="dim">가져오기: 현재 기록이 백업 파일의 내용으로 교체됩니다.</p>
-    <input type="file" id="file" aria-label="백업 파일 가져오기"></div>
-    <div class="card"><h3>드라이브 자동 백업</h3>
-    <input id="cu" placeholder="웹 앱 URL" aria-label="웹 앱 URL" value="${esc(localStorage.getItem(KEY + '-url') || '')}">
-    <div class="row"><input id="ct" type="password" placeholder="토큰" aria-label="토큰" value="${esc(localStorage.getItem(KEY + '-token') || '')}"></div>
-    <button class="main" data-a="cloud">저장하고 지금 백업</button>
-    <p class="dim">마지막 백업: ${esc(localStorage.getItem(KEY + '-cloud') || '없음')}</p></div>
-    <h3>종목 목록</h3>${db.ex.map(e => `<div class="row between"><span>${esc(e.g)} · ${esc(e.name)}</span>
-      <button class="del" data-a="delex" data-v="${esc(e.id)}">삭제</button></div>`).join('')}`;
+    <h3>백업</h3>
+    <details class="card" ${linked ? '' : 'open'}><summary>드라이브 자동 백업 · ${linked ? '설정됨' : '설정 필요'}</summary>
+    <label>웹 앱 URL<input id="cu" value="${esc(url)}"></label>
+    <label>토큰<input id="ct" type="password" value="${esc(token)}"></label>
+    <button class="main" data-a="cloud">저장하고 지금 백업</button></details>
+    <p class="dim">마지막 자동 백업: ${esc(localStorage.getItem(KEY + '-cloud') || '없음')}</p>
+    <details class="card"><summary>파일로 백업, 복원</summary>
+    <div class="row"><button class="main" data-a="export">기록 내보내기</button></div>
+    <label>기록 가져오기<input type="file" id="file"></label>
+    <p class="dim">가져오면 현재 기록이 파일 내용으로 교체됩니다.</p></details>`;
 }
 function render() {
-  $('app').innerHTML = {log:viewLog, cardio:viewCardio, chart:viewChart, cal:viewCal, body:viewBody, set:viewSet}[tab]();
-  $('nav').innerHTML = [['log','기록'],['cardio','유산소'],['chart','차트'],['cal','달력'],['body','체중'],['set','설정']].map(t =>
-    `<button data-a="tab" data-v="${t[0]}" class="${t[0] === tab ? 'on' : ''}">${t[1]}</button>`).join('');
+  if (!groupOf(group)) group = db.groups[0].id;
+  $('app').innerHTML = {log:viewLog, hist:viewHist, routine:viewRoutine, set:viewSet}[tab]();
+  $('nav').innerHTML = [['log','🏋️','운동'],['hist','📊','내 기록'],['routine','📋','루틴'],['set','⚙️','설정']].map(t =>
+    `<button data-a="tab" data-v="${t[0]}" class="${t[0] === tab ? 'on' : ''}"><b>${t[1]}</b>${t[2]}</button>`).join('');
 }
 
 /* ---------- 버튼 동작 (false를 돌려주면 화면을 다시 그리지 않음) ---------- */
 const actions = {
-  tab: v => { tab = v; window.scrollTo(0,0); },
-  group: v => { group = v; exId = ''; },
-  ex: v => pick(v),
+  tab: v => { tab = v; open = false; edit = ''; window.scrollTo(0,0); },
+  logsub: v => { logSub = v; },
+  histsub: v => { histSub = v; },
+  group: v => { group = v; edit = ''; },
+  ex: v => {
+    pick(v);
+    if (!open) history.pushState({ex:1}, '');
+    open = true; window.scrollTo(0,0);
+  },
+  back: () => { history.back(); return false; },
   metric: v => { metric = v; },
   calday: v => { calDay = v; },
   month: v => {
@@ -450,16 +527,46 @@ const actions = {
     if (!(g >= 0)) return fail('목표 체중을 확인해 주세요.');
     db.goal = g; save();
   },
-  addex: () => {
-    const name = $('nn').value.trim();
+  addgroup: () => {
+    const name = (prompt('새 루틴 이름 (예: 하체, 가슴·등)') || '').trim();
+    if (!name) return false;
+    const g = {id:uid(), name};
+    db.groups.push(g); group = g.id; edit = ''; save();
+  },
+  rengroup: () => {
+    const g = groupOf(group), name = (prompt('루틴 이름', g.name) || '').trim();
+    if (!name) return false;
+    g.name = name; save();
+  },
+  movegroup: v => {
+    const i = db.groups.findIndex(g => g.id === group), j = i + Number(v);
+    if (j < 0 || j >= db.groups.length) return false;
+    [db.groups[i], db.groups[j]] = [db.groups[j], db.groups[i]]; save();
+  },
+  delgroup: () => {
+    if (db.groups.length < 2) return fail('루틴은 하나 이상 있어야 합니다.');
+    const g = groupOf(group), to = db.groups.find(x => x.id !== group), list = exIn(group);
+    if (!confirm(`'${g.name}' 루틴을 삭제할까요?` + (list.length ? `\n종목 ${list.length}개는 '${to.name}' 루틴으로 옮겨지고 기록은 유지됩니다.` : ''))) return false;
+    list.forEach(e => { e.g = to.id; });
+    db.groups = db.groups.filter(x => x !== g); group = to.id; edit = ''; save();
+  },
+  edit: v => { edit = v; },
+  exup: v => moveEx(v, -1),
+  exdown: v => moveEx(v, 1),
+  saveex: () => {
+    const name = $('fn').value.trim(), g = $('fg').value, u = $('fu').value;
     if (!name) return fail('종목 이름을 입력해 주세요.');
-    db.ex.push({id:uid(), name, g:$('ng').value, u:$('nu').value}); save();
+    if (edit === 'new') db.ex.push({id:uid(), name, g, u});
+    else Object.assign(exOf(edit), {name, g, u});
+    edit = ''; save();
   },
   delex: v => {
     if (!confirm('종목과 해당 기록을 모두 삭제할까요?')) return false;
     db.ex = db.ex.filter(e => e.id !== v);
     db.logs = db.logs.filter(l => l.e !== v);
-    delete db.notes[v]; save();
+    delete db.notes[v];
+    if (exId === v) exId = '';
+    edit = ''; save();
   },
   cloud: () => {
     const url = $('cu').value.trim(), token = $('ct').value.trim();
@@ -469,6 +576,7 @@ const actions = {
     localStorage.setItem(KEY + '-token', token);
     localStorage.setItem(KEY + '-dirty', uid());
     cloud(true);
+    return false;
   },
   export: () => {
     const url = URL.createObjectURL(new Blob([JSON.stringify(db, null, 2)], {type:'application/json'}));
@@ -491,8 +599,8 @@ document.addEventListener('input', ev => {
 });
 document.addEventListener('change', async ev => {
   const t = ev.target;
-  if (t.id === 'day') { day = t.value || today(); if (exId) pick(exId); render(); }
-  if (t.id === 'cex') { pick(t.value); group = exOf(exId).g; render(); }
+  if (t.id === 'day') { day = t.value || today(); render(); }
+  if (t.id === 'cex') { pick(t.value); render(); }
   if (t.id === 'rest') { db.rest = Number(t.value); save(); }
   if (t.id === 'file' && t.files[0]) {
     try {
@@ -504,6 +612,7 @@ document.addEventListener('change', async ev => {
     render();
   }
 });
+window.addEventListener('popstate', () => { if (open) { open = false; render(); } });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   if (restEnd) awake(true);
