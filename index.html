@@ -391,10 +391,14 @@ function viewHist() {
 function viewCal() {
   const has = workoutDays(), count = weekDays().filter(d => has.has(d)).length;
   const ids = [...new Set(db.logs.filter(l => l.d === calDay).map(l => l.e))];
+    const line = (text, act, id) => `<div class="row between"><span>${text}</span>
+    <button class="del small" data-a="${act}" data-v="${esc(id)}">삭제</button></div>`;
   const detail = ids.map(id => {
     const e = exOf(id) || {name:'삭제된 종목', u:'회'};
-    return `<p><b>${esc(e.name)}</b><br>${summary(setsOn(id, calDay), e.u)}</p>`;
-  }).join('') + db.cardio.filter(c => c.d === calDay).map(c => `<p>${cardioText(c)}</p>`).join('');
+    return `<h3>${esc(e.name)}</h3>` + setsOn(id, calDay).map((s,i) =>
+      line(`${i + 1}세트 · <b>${s.w ? s.w + 'kg' : '맨몸'} × ${s.r}${e.u}</b>`, 'delset', s.id)).join('');
+  }).join('') + db.cardio.filter(c => c.d === calDay).map(c =>
+    line(cardioText(c), 'delcardio', c.id)).join('');
   return `<p class="big">이번 주 ${count} / ${WEEK_GOAL}회${count >= WEEK_GOAL ? ' 달성! 🎉' : ''}</p>
     <div class="card">${monthGrid(cal, calDay, 'calday', 'month')}<p class="dim">주황: 운동한 날</p></div>
     <div class="card"><h3>${calDay}</h3>${detail || '<p class="dim">기록이 없습니다.</p>'}</div>`;
