@@ -1,0 +1,14 @@
+{
+  "name": "운동 기록",
+  "short_name": "운동기록",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#14171c",
+  "theme_color": "#14171c",
+  "icons": [{
+    "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='512' height='512' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' fill='%2314171c'/%3E%3Cpath d='M130 170v172M180 140v232M332 140v232M382 170v172M180 256h152' stroke='%235dd39e' stroke-width='36' stroke-linecap='round'/%3E%3C/svg%3E",
+    "sizes": "any",
+    "type": "image/svg+xml"
+  }]
+}
