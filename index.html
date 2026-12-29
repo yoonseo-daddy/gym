@@ -348,6 +348,7 @@ function viewExercise() {
   const list = exIn(group), next = list[list.indexOf(e) + 1];
   return `<button class="small" data-a="back">← 목록</button>
     <h2 style="margin-top:14px">${esc(e.name)}</h2>
+    ${videoLink(e.name)}
     ${day === today() ? '' : `<p class="tip">${day} 기록을 입력하는 중</p>`}
     <div class="card"><div class="dim">지난 기록${prev ? ' · ' + prev.d : ''}</div>
     <div class="big">${prev ? summary(prev.sets, e.u) : '첫 기록입니다'}</div>
