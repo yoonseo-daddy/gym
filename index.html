@@ -76,10 +76,29 @@ const VIDEO = {
   '힙쓰러스트':'OclBmyd-5h0', '페이스풀':'BGpqQbnb3kM', '행잉 레그레이즈':'jWqNCqxuFEo'
 };
 function videoLink(name) {
-  const url = VIDEO[name] ? 'https://www.youtube.com/watch?v=' + VIDEO[name]
-    : 'https://www.youtube.com/results?search_query=' + encodeURIComponent(name + ' 자세');
-  return `<a href="${url}" target="_blank" rel="noopener" style="display:block;text-align:center;background:#2d343f;color:#5dd39e;border-radius:10px;padding:12px;font-weight:700;text-decoration:none">▶ 자세 영상 보기</a>`;
+  const id = VIDEO[name];
+  const look = 'display:block;width:100%;text-align:center;background:#2d343f;color:#5dd39e;border-radius:10px;padding:12px;font-weight:700;text-decoration:none';
+  if (id) return `<button onclick="playVideo('${id}')" style="${look}">▶ 자세 영상 보기</button>`;
+  return `<a href="https://www.youtube.com/results?search_query=${encodeURIComponent(name + ' 자세')}" target="_blank" rel="noopener" style="${look}">유튜브에서 자세 찾기</a>`;
 }
+function playVideo(id) {
+  if (document.getElementById('player')) return;
+  const box = document.createElement('div');
+  box.id = 'player';
+  box.style.cssText = 'position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.92);display:flex;flex-direction:column;justify-content:center;gap:12px;padding:16px';
+  box.innerHTML = `<iframe src="https://www.youtube.com/embed/${id}?autoplay=1&playsinline=1&rel=0" title="자세 영상"
+      style="width:100%;aspect-ratio:16/9;max-height:70vh;border:0;border-radius:14px;background:#000"
+      allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen
+      referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    <button onclick="history.back()">닫기</button>
+    <a href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener" style="text-align:center;color:#a3adba">재생이 안 되면 유튜브에서 열기</a>`;
+  document.body.appendChild(box);
+  history.pushState({video:1}, '');
+}
+window.addEventListener('popstate', ev => {
+  const box = document.getElementById('player');
+  if (box) { box.remove(); ev.stopImmediatePropagation(); }
+});
 const SEED = [
   ['레그프레스','A'],['체스트프레스 머신','A'],['랫풀다운','A'],
   ['덤벨 루마니안 데드리프트','A'],['플랭크','A','초'],
