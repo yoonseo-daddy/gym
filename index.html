@@ -193,6 +193,54 @@ let cal = day.slice(0,7), calDay = day;
 let pickOpen = false, pickMonth = day.slice(0,7);
 
 /* ---------- 휴식 타이머, 알림 ---------- */
+const SOUND = '알람';   // '딩동', '종소리', '멜로디', '알람' 중 선택
+const REST_TEXT = '휴식 끝났어! 밀어!';
+const SOUNDS = {
+  '딩동':   {type:'sine',     notes:[[659,0,0.7],[523,0.45,1.1]]},
+  '종소리': {type:'sine',     notes:[[880,0,2],[1760,0,1.2],[2640,0,0.6]]},
+  '멜로디': {type:'triangle', notes:[[523,0,0.25],[659,0.18,0.25],[784,0.36,0.25],[1047,0.54,0.8]]},
+  '알람':   {type:'square',   notes:[[988,0,0.12],[988,0.2,0.12],[988,0.4,0.12],[988,0.8,0.12],[988,1,0.12],[988,1.2,0.12]]}
+};
+let audio = null, voiceReady = false;
+function unlockSound() {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state !== 'running') audio.resume().catch(() => {});
+  } catch (e) {}
+  if (!voiceReady && 'speechSynthesis' in window) {
+    voiceReady = true;
+    const u = new SpeechSynthesisUtterance(' ');
+    u.volume = 0;
+    speechSynthesis.speak(u);
+  }
+}
+function beep() {
+  if (!audio) return;
+  try {
+    const s = SOUNDS[SOUND];
+    s.notes.forEach(([freq, delay, len]) => {
+      const t = audio.currentTime + delay;
+      const osc = audio.createOscillator(), vol = audio.createGain();
+      osc.type = s.type;
+      osc.frequency.value = freq;
+      vol.gain.setValueAtTime(0.0001, t);
+      vol.gain.exponentialRampToValueAtTime(0.3, t + 0.02);
+      vol.gain.exponentialRampToValueAtTime(0.0001, t + len);
+      osc.connect(vol).connect(audio.destination);
+      osc.start(t); osc.stop(t + len + 0.05);
+    });
+  } catch (e) {}
+}
+function say(text) {
+  if (!('speechSynthesis' in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  const voice = speechSynthesis.getVoices().find(v => v.lang.startsWith('ko'));
+  if (voice) u.voice = voice;
+  u.lang = 'ko-KR';
+  u.rate = 1.1;
+  speechSynthesis.speak(u);
+}
 let restEnd = 0, restTick, lock = null, toastTimer;
 async function awake(on) {
   try {
@@ -224,6 +272,8 @@ function drawRest() {
   if (done) {
     restEnd = 0; clearInterval(restTick); awake(false);
     if (navigator.vibrate) navigator.vibrate([400,150,400]);
+    beep();
+    setTimeout(() => say(REST_TEXT), 1400);
   }
 }
 function toast(msg) {
@@ -670,6 +720,7 @@ const actions = {
   }
 };
 document.addEventListener('click', ev => {
+  unlockSound();
   const b = ev.target.closest('[data-a]');
   if (b && actions[b.dataset.a](b.dataset.v) !== false) render();
 });
