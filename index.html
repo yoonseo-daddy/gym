@@ -214,7 +214,42 @@ function unlockSound() {
     speechSynthesis.speak(u);
   }
 }
+let ding = null;
+function makeWav() {
+  const rate = 22050, n = Math.floor(rate * 4.5), s = SOUNDS[SOUND];
+  const mix = new Float32Array(n), v = new DataView(new ArrayBuffer(44 + n * 2));
+  s.notes.forEach(([freq, delay, len]) => {
+    const from = Math.floor(delay * rate), count = Math.floor(len * rate);
+    for (let i = 0; i < count && from + i < n; i++) {
+      const t = i / rate, x = Math.sin(2 * Math.PI * freq * t);
+      const wave = s.type === 'square' ? Math.sign(x) : x;
+      const fade = s.type === 'square' ? Math.min(1, (len - t) / 0.02) : Math.exp(-4 * t / len);
+      mix[from + i] += wave * fade * Math.min(1, t / 0.01) * 0.9;
+    }
+  });
+  const str = (p, x) => [...x].forEach((c, i) => v.setUint8(p + i, c.charCodeAt(0)));
+  str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVEfmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  str(36, 'data'); v.setUint32(40, n * 2, true);
+  mix.forEach((x, i) => v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x)) * 32767, true));
+  return new Blob([v.buffer], {type:'audio/wav'});
+}
 function beep() {
+  if (navigator.audioSession) {   // 아이폰
+    try {
+      navigator.audioSession.type = 'transient';
+      setTimeout(() => { navigator.audioSession.type = 'ambient'; }, 4500);
+    } catch (e) {}
+    tone();
+    return;
+  }
+  ding = ding || new Audio(URL.createObjectURL(makeWav()));   // 안드로이드
+  ding.currentTime = 0;
+  ding.play().catch(tone);
+}
+function tone() {
   if (!audio) return;
   try {
     const s = SOUNDS[SOUND];
